@@ -203,6 +203,11 @@ export default function Register() {
     }
   };
 
+  const showEmailTakenError = (message?: string) => {
+    setErrors((prev) => ({ ...prev, email: message || "هذا البريد الإلكتروني مسجّل مسبقًا." }));
+    setStep(3);
+  };
+
   const handleSendPin = async () => {
     if (!validateStep4()) {
       return;
@@ -219,6 +224,10 @@ export default function Register() {
 
       if (!response.ok) {
         const error = await response.json().catch(() => ({}));
+        if (response.status === 409) {
+          showEmailTakenError(error.error);
+          return;
+        }
         setPinError(error.error || "تعذر إرسال رمز التحقق. حاول مرة أخرى.");
         return;
       }
@@ -271,6 +280,10 @@ export default function Register() {
 
       if (!response.ok) {
         const error = await response.json().catch(() => ({}));
+        if (response.status === 409) {
+          showEmailTakenError(error.error);
+          return;
+        }
         setPinError(error.error || "Erreur lors de l'enregistrement");
         return;
       }
@@ -561,8 +574,13 @@ export default function Register() {
                     placeholder="example@email.com"
                     autoComplete="email"
                     dir="ltr"
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-600"
+                    className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-600 ${
+                      errors.email ? "border-red-500" : "border-gray-300"
+                    }`}
                   />
+                  {errors.email && (
+                    <p className="text-red-500 text-sm mt-1">{errors.email}</p>
+                  )}
                 </div>
 
                 <div>

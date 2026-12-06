@@ -2,7 +2,7 @@ import { RequestHandler } from "express";
   import bcrypt from "bcryptjs";
   import jwt from "jsonwebtoken";
   import { randomInt } from "node:crypto";
-  import { createClient } from "@supabase/supabase-js";
+  import { createClient, type SupabaseClient } from "@supabase/supabase-js";
   import { notifyChefsOfNewRegistration } from "./registrationNotify";
   import { MEMBER_TOKEN_AUDIENCE, type AuthenticatedRequest } from "../middleware/requireAuth";
 import { consumeRegistrationPin, issueRegistrationPin } from "./registrationPin";
@@ -68,6 +68,18 @@ import { consumeRegistrationPin, issueRegistrationPin } from "./registrationPin"
   
   const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+const EMAIL_ALREADY_USED_MESSAGE = "هذا البريد الإلكتروني مسجّل مسبقًا.";
+
+const isEmailAlreadyUsed = async (adminClient: SupabaseClient, email: string) => {
+  const [user, pending] = await Promise.all([
+    adminClient.from("users").select("id").eq("email", email).maybeSingle(),
+    adminClient.from("pending_registrations").select("id").eq("email", email).maybeSingle(),
+  ]);
+  if (user.error) throw user.error;
+  if (pending.error) throw pending.error;
+  return Boolean(user.data || pending.data);
+};
+
 export const handleRequestRegistrationPin: RequestHandler = async (req, res) => {
   try {
     const email = normalizeIdentifier(req.body?.email);
@@ -75,7 +87,12 @@ export const handleRequestRegistrationPin: RequestHandler = async (req, res) => 
       return res.status(400).json({ error: "البريد الإلكتروني غير صحيح" });
     }
 
-    await issueRegistrationPin(getSupabaseAdminClient(), email);
+    const adminClient = getSupabaseAdminClient();
+    if (await isEmailAlreadyUsed(adminClient, email)) {
+      return res.status(409).json({ error: EMAIL_ALREADY_USED_MESSAGE });
+    }
+
+    await issueRegistrationPin(adminClient, email);
     return res.json({ success: true });
   } catch (error) {
     console.error("Erreur envoi PIN d'inscription:", error);
@@ -139,6 +156,10 @@ export const handleRegister: RequestHandler = async (req, res) => {
   
       const adminClient = getSupabaseAdminClient();
 
+      if (await isEmailAlreadyUsed(adminClient, normalizedEmail)) {
+        return res.status(409).json({ error: EMAIL_ALREADY_USED_MESSAGE });
+      }
+
       if (is_high_patrol) {
         const { data: selectedRole } = await adminClient
           .from("roles")
@@ -200,6 +221,9 @@ export const handleRegister: RequestHandler = async (req, res) => {
       const { data, error } = registrationResult;
       if (error) {
         console.error("Supabase error:", error);
+        if (/mail/i.test(error.message) && /exist/i.test(error.message)) {
+          return res.status(409).json({ error: EMAIL_ALREADY_USED_MESSAGE });
+        }
         return res
           .status(400)
           .json({ error: error.message || "Registration failed" });
