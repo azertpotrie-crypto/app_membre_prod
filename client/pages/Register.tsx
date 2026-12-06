@@ -66,6 +66,11 @@ export default function Register() {
       });
   }, []);
 
+  const LEADER_ROLE_NAME = "رائد";
+  const isLeaderRoleId = (roleId: string) =>
+    roles.some((r) => String(r.id) === roleId && r.name === LEADER_ROLE_NAME);
+  const isLeaderRole = isLeaderRoleId(formData.role);
+
   const normalizeFieldValue = (name: string, value: string) => {
     if (name === "password" || name === "confirmPassword") return value;
     return value.trim().replace(/\s+/g, " ");
@@ -77,11 +82,18 @@ export default function Register() {
     const { name, value, type } = e.target;
     const checked = type === "checkbox" ? (e.target as HTMLInputElement).checked : undefined;
 
-    setFormData((prev) => ({
-      ...prev,
-      [name]: type === "checkbox" ? checked : normalizeFieldValue(name, value),
-    }));
-    
+    setFormData((prev) => {
+      const next = {
+        ...prev,
+        [name]: type === "checkbox" ? checked : normalizeFieldValue(name, value),
+      };
+      if (name === "role" && !isLeaderRoleId(next.role)) {
+        next.isHighPatrol = false;
+        next.highPatrolRoleId = "";
+      }
+      return next;
+    });
+
     setErrors((prev) => ({
       ...prev,
       [name]: "",
@@ -473,12 +485,21 @@ export default function Register() {
                     id="isHighPatrol"
                     checked={formData.isHighPatrol}
                     onChange={handleChange}
-                    className="w-4 h-4 cursor-pointer"
+                    disabled={!isLeaderRole}
+                    className="w-4 h-4 cursor-pointer disabled:cursor-not-allowed"
                   />
-                  <label htmlFor="isHighPatrol" className="text-sm text-gray-700 cursor-pointer">
+                  <label
+                    htmlFor="isHighPatrol"
+                    className={`text-sm cursor-pointer ${isLeaderRole ? "text-gray-700" : "text-gray-400"}`}
+                  >
                     أنا عضو في الدورية العليا
                   </label>
                 </div>
+                {!isLeaderRole && (
+                  <p className="text-sm text-gray-500 -mt-2">
+                    الدورية العليا متاحة فقط لمن دوره رائد
+                  </p>
+                )}
 
                 {formData.isHighPatrol && (
                   <div>

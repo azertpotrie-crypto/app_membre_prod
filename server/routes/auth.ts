@@ -139,6 +139,19 @@ export const handleRegister: RequestHandler = async (req, res) => {
   
       const adminClient = getSupabaseAdminClient();
 
+      if (is_high_patrol) {
+        const { data: selectedRole } = await adminClient
+          .from("roles")
+          .select("name")
+          .eq("id", role_id)
+          .single();
+        if (selectedRole?.name !== "رائد") {
+          return res
+            .status(400)
+            .json({ error: "Seul le rôle رائد peut être membre de la haute patrouille" });
+        }
+      }
+
       const pinConsumed = await consumeRegistrationPin(
         adminClient,
         normalizedEmail,
