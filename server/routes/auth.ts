@@ -2,7 +2,7 @@ import { RequestHandler } from "express";
   import bcrypt from "bcryptjs";
   import jwt from "jsonwebtoken";
   import { randomInt } from "node:crypto";
-  import { createClient } from "@supabase/supabase-js";
+  import { createClient, type SupabaseClient } from "@supabase/supabase-js";
   import { notifyChefsOfNewRegistration } from "./registrationNotify";
   import { MEMBER_TOKEN_AUDIENCE, type AuthenticatedRequest } from "../middleware/requireAuth";
 import { consumeRegistrationPin, issueRegistrationPin } from "./registrationPin";
@@ -20,8 +20,6 @@ import { consumeRegistrationPin, issueRegistrationPin } from "./registrationPin"
     });
   }
   
-  const QR_CODES_BUCKET = "membres-qr";
-  const PDF_DOCUMENTS_BUCKET = "membres-pdf";
   
   function normalizeIdentifier(value: unknown): string {
     // Also lowercase: mobile keyboards (Android/APK) frequently auto-capitalize
@@ -40,35 +38,6 @@ import { consumeRegistrationPin, issueRegistrationPin } from "./registrationPin"
     return error?.code === "23505" && /generated_id/i.test(`${error.message || ""} ${error.details || ""}`);
   }
   
-  function decodeDataUrl(value: unknown, expectedMimeType: string) {
-    if (typeof value !== "string") {
-      throw new Error("Invalid document data.");
-    }
-  
-    const [header, base64] = value.split(",", 2);
-    if (!header?.startsWith(`data:${expectedMimeType}`) || !header.includes(";base64") || !base64) {
-      throw new Error(`Expected a ${expectedMimeType} data URL.`);
-    }
-  
-    return Buffer.from(base64, "base64");
-  }
-  
-  async function ensureBucket(adminClient: ReturnType<typeof getSupabaseAdminClient>, bucketName: string) {
-    const { data: bucket, error: bucketError } = await adminClient.storage.getBucket(bucketName);
-    if (bucket) return;
-  
-    if (bucketError && bucketError.statusCode !== "404") {
-      throw bucketError;
-    }
-  
-    const { error: createError } = await adminClient.storage.createBucket(bucketName, {
-      public: false,
-    });
-    if (createError && createError.statusCode !== "409") {
-      throw createError;
-    }
-  }
-  
   /**
    * Register a new user
    * Inserts user data into Supabase users table
@@ -76,15 +45,21 @@ import { consumeRegistrationPin, issueRegistrationPin } from "./registrationPin"
   export const handleGetRegistrationOptions: RequestHandler = async (_req, res) => {
     try {
       const adminClient = getSupabaseAdminClient();
-      const [{ data: patrols, error: patrolsError }, { data: roles, error: rolesError }] = await Promise.all([
+      const [
+        { data: patrols, error: patrolsError },
+        { data: roles, error: rolesError },
+        { data: highPatrolRoles, error: highPatrolRolesError },
+      ] = await Promise.all([
         adminClient.from("patrols").select("id, name").order("name"),
         adminClient.from("roles").select("id, name").order("name"),
+        adminClient.from("high_patrol_roles").select("id, name").order("name"),
       ]);
-  
+
       if (patrolsError) throw patrolsError;
       if (rolesError) throw rolesError;
-  
-      return res.json({ patrols: patrols ?? [], roles: roles ?? [] });
+      if (highPatrolRolesError) throw highPatrolRolesError;
+
+      return res.json({ patrols: patrols ?? [], roles: roles ?? [], highPatrolRoles: highPatrolRoles ?? [] });
     } catch (error) {
       console.error("Registration options error:", error);
       return res.status(500).json({ error: "Unable to load registration options" });
@@ -93,6 +68,18 @@ import { consumeRegistrationPin, issueRegistrationPin } from "./registrationPin"
   
   const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+const EMAIL_ALREADY_USED_MESSAGE = "هذا البريد الإلكتروني مسجّل مسبقًا.";
+
+const isEmailAlreadyUsed = async (adminClient: SupabaseClient, email: string) => {
+  const [user, pending] = await Promise.all([
+    adminClient.from("users").select("id").eq("email", email).maybeSingle(),
+    adminClient.from("pending_registrations").select("id").eq("email", email).maybeSingle(),
+  ]);
+  if (user.error) throw user.error;
+  if (pending.error) throw pending.error;
+  return Boolean(user.data || pending.data);
+};
+
 export const handleRequestRegistrationPin: RequestHandler = async (req, res) => {
   try {
     const email = normalizeIdentifier(req.body?.email);
@@ -100,7 +87,12 @@ export const handleRequestRegistrationPin: RequestHandler = async (req, res) => 
       return res.status(400).json({ error: "البريد الإلكتروني غير صحيح" });
     }
 
-    await issueRegistrationPin(getSupabaseAdminClient(), email);
+    const adminClient = getSupabaseAdminClient();
+    if (await isEmailAlreadyUsed(adminClient, email)) {
+      return res.status(409).json({ error: EMAIL_ALREADY_USED_MESSAGE });
+    }
+
+    await issueRegistrationPin(adminClient, email);
     return res.json({ success: true });
   } catch (error) {
     console.error("Erreur envoi PIN d'inscription:", error);
@@ -118,17 +110,7 @@ export const handleRegister: RequestHandler = async (req, res) => {
         user_phone,
         patrol_id,
         role_id,
-        is_high_patrol,
-        guardian_first_name,
-        guardian_last_name,
-        guardian_relationship,
-        guardian_relationship_other,
-        guardian_cin,
-        father_phone,
-        mother_phone,
-        home_phone,
-        additional_info,
-        email,
+        is_high_patrol, high_patrol_role_id, additional_info, email,
         password,
         pin,
       } = req.body;
@@ -174,6 +156,23 @@ export const handleRegister: RequestHandler = async (req, res) => {
   
       const adminClient = getSupabaseAdminClient();
 
+      if (await isEmailAlreadyUsed(adminClient, normalizedEmail)) {
+        return res.status(409).json({ error: EMAIL_ALREADY_USED_MESSAGE });
+      }
+
+      if (is_high_patrol) {
+        const { data: selectedRole } = await adminClient
+          .from("roles")
+          .select("name")
+          .eq("id", role_id)
+          .single();
+        if (selectedRole?.name !== "رائد") {
+          return res
+            .status(400)
+            .json({ error: "Seul le rôle رائد peut être membre de la haute patrouille" });
+        }
+      }
+
       const pinConsumed = await consumeRegistrationPin(
         adminClient,
         normalizedEmail,
@@ -195,16 +194,7 @@ export const handleRegister: RequestHandler = async (req, res) => {
         email: normalizedEmail,
         patrol_id,
         role_id,
-        is_high_patrol: is_high_patrol || false,
-        guardian_first_name,
-        guardian_last_name,
-        guardian_relationship,
-        guardian_relationship_other,
-        guardian_cin,
-        father_phone,
-        mother_phone,
-        home_phone,
-        additional_info,
+        is_high_patrol: is_high_patrol || false, high_patrol_role_id: is_high_patrol ? high_patrol_role_id || null : null, additional_info,
         password: passwordHash,
         status: "pending" as const,
       });
@@ -231,6 +221,9 @@ export const handleRegister: RequestHandler = async (req, res) => {
       const { data, error } = registrationResult;
       if (error) {
         console.error("Supabase error:", error);
+        if (/mail/i.test(error.message) && /exist/i.test(error.message)) {
+          return res.status(409).json({ error: EMAIL_ALREADY_USED_MESSAGE });
+        }
         return res
           .status(400)
           .json({ error: error.message || "Registration failed" });
@@ -282,7 +275,7 @@ export const handleRegister: RequestHandler = async (req, res) => {
       // Compare normalized values so legacy rows containing accidental spaces remain usable.
       const { data: candidates, error } = await getSupabaseAdminClient()
         .from("users")
-        .select("id, generated_id, first_name, last_name, user_phone, email, gender, password, qr_code_url, payment_completed, documents_completed");
+        .select("id, generated_id, first_name, last_name, user_phone, email, gender, password, payment_completed, documents_completed");
   
       const data = candidates?.find((candidate) =>
         normalizeIdentifier(candidate.first_name) === normalizedFirstName
@@ -339,7 +332,6 @@ export const handleRegister: RequestHandler = async (req, res) => {
         user_phone: data.user_phone,
         email: data.email,
         gender: data.gender,
-        qr_code_url: data.qr_code_url,
         payment_completed: !!data.payment_completed,
         documents_completed: !!data.documents_completed,
         token,
@@ -385,6 +377,7 @@ export const handleRegister: RequestHandler = async (req, res) => {
   
       let patrolName: string | null = null;
       let roleName: string | null = null;
+      let highPatrolRoleName: string | null = null;
   
       if (data.patrol_id) {
         const { data: patrolData } = await adminClient
@@ -403,6 +396,15 @@ export const handleRegister: RequestHandler = async (req, res) => {
           .single();
         if (roleData) roleName = roleData.name;
       }
+
+      if (data.high_patrol_role_id) {
+        const { data: highPatrolRoleData } = await adminClient
+          .from("high_patrol_roles")
+          .select("id, name")
+          .eq("id", data.high_patrol_role_id)
+          .single();
+        if (highPatrolRoleData) highPatrolRoleName = highPatrolRoleData.name;
+      }
   
       let age = 0;
       if (data.birth_date) {
@@ -415,122 +417,16 @@ export const handleRegister: RequestHandler = async (req, res) => {
         if (!hasHadBirthdayThisYear) age -= 1;
       }
   
-      res.json({ ...data, age, patrol_name: patrolName, role_name: roleName, password: undefined });
-    } catch (error) {
-      console.error("Error getting profile:", error);
-      res.status(500).json({ error: "Server error" });
-    }
-  };
-  
-  /**
-   * Save PDF and QR code for a user
-   * Stores the PDF and QR code data in Supabase
-   */
-  export const handleSavePdfQrCode: RequestHandler = async (req, res) => {
-    try {
-      const {
-        user_id,
-        generated_id,
-        pdf_url: pdfDataUrl,
-        qr_code_url: qrDataUrl,
-      } = req.body;
-  
-      const normalizedGeneratedId = normalizeIdentifier(generated_id);
-  
-      if (!user_id || !normalizedGeneratedId || !pdfDataUrl || !qrDataUrl) {
-        return res.status(400).json({ error: "Missing required fields" });
-      }
-  
-      const adminClient = getSupabaseAdminClient();
-  
-      // Appel fait juste après l'inscription, donc sans JWT : on n'accepte que
-      // l'écriture pour une demande encore "pending" dont l'id ET le generated_id
-      // correspondent (ces deux valeurs ne sont connues que de la personne
-      // inscrite). Empêche d'écraser les documents d'un autre membre.
-      const { data: pendingRow, error: pendingError } = await adminClient
-        .from("pending_registrations")
-        .select("id, generated_id, status")
-        .eq("id", String(user_id))
-        .maybeSingle();
-  
-      if (
-        pendingError ||
-        !pendingRow ||
-        pendingRow.status !== "pending" ||
-        normalizeIdentifier(pendingRow.generated_id) !== normalizedGeneratedId
-      ) {
-        return res.status(403).json({ error: "Forbidden" });
-      }
-  
-      await ensureBucket(adminClient, PDF_DOCUMENTS_BUCKET);
-      await ensureBucket(adminClient, QR_CODES_BUCKET);
-      const pdfBucket = adminClient.storage.from(PDF_DOCUMENTS_BUCKET);
-      const qrBucket = adminClient.storage.from(QR_CODES_BUCKET);
-      const pdfPath = `members/${normalizedGeneratedId}/${normalizedGeneratedId}.pdf`;
-      const qrPath = `members/${normalizedGeneratedId}/${normalizedGeneratedId}.png`;
-  
-      const { error: pdfUploadError } = await pdfBucket.upload(
-        pdfPath,
-        decodeDataUrl(pdfDataUrl, "application/pdf"),
-        { contentType: "application/pdf", upsert: true },
-      );
-  
-      if (pdfUploadError) {
-        console.error("Supabase PDF upload error:", pdfUploadError);
-        return res.status(400).json({ error: `Failed to upload PDF: ${pdfUploadError.message}` });
-      }
-  
-      const { error: qrUploadError } = await qrBucket.upload(
-        qrPath,
-        decodeDataUrl(qrDataUrl, "image/png"),
-        { contentType: "image/png", upsert: true },
-      );
-  
-      if (qrUploadError) {
-        console.error("Supabase QR upload error:", qrUploadError);
-        return res.status(400).json({ error: "Failed to upload QR code" });
-      }
-  
-      const SIGNED_URL_TTL = 3600;
-      const [{ data: pdfUrlData, error: pdfSignErr }, { data: qrUrlData, error: qrSignErr }] =
-        await Promise.all([
-          pdfBucket.createSignedUrl(pdfPath, SIGNED_URL_TTL),
-          qrBucket.createSignedUrl(qrPath, SIGNED_URL_TTL),
-        ]);
-      if (pdfSignErr || qrSignErr) {
-        return res.status(500).json({ success: false, error: "Impossible de générer les liens sécurisés." });
-      }
-  
-      const { data, error } = await getSupabaseAdminClient()
-        .from("users")
-        .update({
-          pdf_url: pdfUrlData!.signedUrl,
-          qr_code_url: qrUrlData!.signedUrl,
-          documents_generated_at: new Date().toISOString(),
-        })
-        .eq("id", user_id)
-        .select()
-        .single();
-  
-      if (error) {
-        console.error("Supabase error:", error);
-        return res
-          .status(400)
-          .json({ error: error.message || "Failed to save documents" });
-      }
-  
       res.json({
-        success: true,
-        message: "PDF and QR code saved successfully",
-        user: {
-          id: data.id,
-          generated_id: data.generated_id,
-          pdf_url: data.pdf_url,
-          qr_code_url: data.qr_code_url,
-        },
+        ...data,
+        age,
+        patrol_name: patrolName,
+        role_name: roleName,
+        high_patrol_role_name: highPatrolRoleName,
+        password: undefined,
       });
     } catch (error) {
-      console.error("Error saving PDF/QR code:", error);
+      console.error("Error getting profile:", error);
       res.status(500).json({ error: "Server error" });
     }
   };

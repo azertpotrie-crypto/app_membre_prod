@@ -52,10 +52,6 @@
   status = 200
   force = true
 
-[[redirects]]
-  from = "/api/auth/save-documents"
-  to = "/.netlify/functions/auth-save-documents"
-  status = 200
   force = true
 
 [[redirects]]

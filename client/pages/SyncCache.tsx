@@ -7,8 +7,7 @@ import { runStorageDiagnostics, type StorageProbeResult } from "@/lib/offline/st
 import { User as UserIcon, Phone, Mail, IdCard, ShieldCheck, Music, Loader2, CheckCircle2, XCircle, ChevronDown } from "lucide-react";
 
 /**
- * Offline member info page -- shows the member's own general info + QR
- * code so it stays readable with no network connection, since the whole
+ * Offline member info page -- shows the member's own general info so it stays readable with no network connection, since the whole
  * point of a session persisted in @capacitor/preferences is for it to
  * survive being offline. Also lists the anachid saved locally (via the
  * "إضافة للتخزين" button on the أناشيد page), which is the one other
@@ -63,22 +62,7 @@ export default function SyncCache() {
           <p className="font-black uppercase tracking-[0.15em] text-gray-300">لا توجد بيانات محفوظة</p>
         </div>
       ) : (
-        <div className="grid gap-6 sm:grid-cols-[auto,1fr] sm:items-start">
-          <div className="flex flex-col items-center gap-3 rounded-2xl border border-gray-100 bg-white p-6 shadow-sm">
-            {user.qr_code_url ? (
-              <img
-                src={user.qr_code_url}
-                alt="QR العضو"
-                className="h-40 w-40 rounded-xl border border-gray-200 object-contain"
-              />
-            ) : (
-              <div className="flex h-40 w-40 items-center justify-center rounded-xl border border-dashed border-gray-300 text-center text-xs font-bold text-gray-400">
-                QR غير مولد
-              </div>
-            )}
-            <p className="text-xs font-black text-scout-purple">رمز العضوية</p>
-          </div>
-
+        <div className="grid gap-6">
           <div className="space-y-3 rounded-2xl border border-gray-100 bg-white p-6 shadow-sm">
             <InfoRow icon={<UserIcon size={16} />} label="الاسم الكامل" value={`${user.first_name} ${user.last_name}`} />
             <InfoRow icon={<IdCard size={16} />} label="المعرف" value={user.generated_id} />

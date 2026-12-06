@@ -71,13 +71,6 @@ export default function AccountConfirmation() {
           </div>
           <div className="flex items-start gap-3">
             <CheckCircle size={16} className="text-green-500 flex-shrink-0 mt-0.5" />
-            <p className="text-xs text-gray-600">
-              Une fois accepté, vous recevrez un email avec votre QR code,
-              votre carte et votre fiche d'adhésion.
-            </p>
-          </div>
-          <div className="flex items-start gap-3">
-            <CheckCircle size={16} className="text-green-500 flex-shrink-0 mt-0.5" />
             <p className="text-xs text-gray-600">Vous pourrez alors vous connecter normalement.</p>
           </div>
         </div>
