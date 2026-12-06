@@ -15,22 +15,13 @@ export interface OfflineMemberProfile {
   birth_date: string;
   gender: string;
   user_phone: string;
-  home_phone?: string | null;
-  father_phone?: string | null;
-  mother_phone?: string | null;
   patrol_id?: string | null;
   patrol_name?: string | null;
   role_id?: string | null;
   role_name?: string | null;
   is_high_patrol?: boolean;
-  guardian_first_name?: string | null;
-  guardian_last_name?: string | null;
-  guardian_relationship?: string | null;
-  guardian_cin?: string | null;
+  high_patrol_role_id?: number | null;
   additional_info?: string | null;
-  pdf_url?: string | null;
-  qr_code_url?: string | null;
-  documents_generated_at?: string | null;
   /** Membership status -- both booleans live directly on `users`; there
    * is no separate membership table/history in the real schema. */
   payment_completed?: boolean;

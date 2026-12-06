@@ -9,7 +9,6 @@ interface MemberBadgeProps {
   memberId: string;
   patrol?: string;
   role?: string;
-  guardianPhone?: string;
   qrCodeUrl: string;
 }
 
@@ -21,7 +20,7 @@ const formatBirthDate = (birthDate?: string) => {
 };
 
 export const MemberBadge = forwardRef<HTMLDivElement, MemberBadgeProps>(
-  ({ firstName, lastName, birthDate, memberId, patrol, role, guardianPhone, qrCodeUrl }, ref) => {
+  ({ firstName, lastName, birthDate, memberId, patrol, role, qrCodeUrl }, ref) => {
     const roleAndPatrol = [role, patrol ? `بدورية ${patrol}` : ""].filter(Boolean).join(" ");
 
     return (
@@ -154,7 +153,6 @@ export const MemberBadge = forwardRef<HTMLDivElement, MemberBadgeProps>(
             <p style={{ margin: 0 }}>تاريخ الميلاد: {formatBirthDate(birthDate)}</p>
             <p style={{ margin: 0 }}>ID: {memberId}</p>
             <p style={{ margin: 0 }}>{roleAndPatrol}</p>
-            <p style={{ margin: 0 }}>رقم الولي: {guardianPhone || ""}</p>
           </div>
         </div>
 

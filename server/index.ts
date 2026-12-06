@@ -7,7 +7,6 @@ import "dotenv/config";
     handleLogin,
     handleRequestRegistrationPin,
     handleGetProfile,
-    handleSavePdfQrCode,
     handleGetRegistrationOptions,
   } from "./routes/auth";
   import { handleConfirmPin, handleGetAttendance, handleVerifyQr } from "./routes/attendance";
@@ -47,7 +46,7 @@ import "dotenv/config";
     // caractère par caractère (objet avec des clés '0','1','2',... au lieu
     // d'un objet parsé). On détecte ce cas et on reconstruit le JSON original.
     // Filet de sécurité pour les routes qui passent encore par ce pont
-    // (attendance, membership, save-documents, profile) -- login et register
+    // (attendance, membership, profile) -- login et register
     // ont maintenant leur propre fonction Netlify native qui ne peut pas
     // subir ce problème (voir netlify/functions/auth-login.ts et
     // auth-register.ts).
@@ -82,7 +81,6 @@ import "dotenv/config";
     app.use("/api/auth/login", loginIpLimiter, loginLimiter);
     for (const path of [
       "/api/auth/register",
-      "/api/auth/save-documents",
       "/api/auth/request-password-reset",
       "/api/auth/reset-password",
       "/api/auth/registration-pin",
@@ -105,7 +103,6 @@ import "dotenv/config";
     app.post("/api/auth/login", handleLogin);
     app.post("/api/auth/registration-pin", handleRequestRegistrationPin);
     app.get("/api/auth/profile", requireAuth, noStore, handleGetProfile);
-    app.post("/api/auth/save-documents", handleSavePdfQrCode);
     app.post("/api/auth/request-password-reset", handleRequestPasswordReset);
     app.post("/api/auth/reset-password", handleResetPassword);
   

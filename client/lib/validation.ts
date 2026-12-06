@@ -159,16 +159,6 @@ export const validateMaxLength = (text: string, maxLength: number): boolean => {
 };
 
 /**
- * Validate guardian relationship type
- * @param relationship - Relationship value
- * @returns {boolean} True if valid
- */
-export const validateRelationship = (relationship: string): boolean => {
-  const validRelationships = ["father", "mother", "other"];
-  return validRelationships.includes(relationship);
-};
-
-/**
  * Get error message for validation failure
  * @param fieldName - Name of the field
  * @param validationType - Type of validation that failed
@@ -209,18 +199,6 @@ export const getErrorMessage = (
     userPassword: {
       required: "كلمة المرور مطلوبة",
       minLength: "كلمة المرور يجب أن تكون 6 أحرف على الأقل",
-    },
-    guardianFirstName: {
-      required: "اسم الولي مطلوب",
-    },
-    guardianLastName: {
-      required: "لقب الولي مطلوب",
-    },
-    guardianRelationship: {
-      required: "الصفة مطلوبة",
-    },
-    guardianRelationshipOther: {
-      required: "يرجى توضيح الصفة",
     },
     title: {
       required: "عنوان الفكرة مطلوب",

@@ -15,18 +15,9 @@ interface MemberProfile {
   patrol_id: number;
   role_id: number;
   is_high_patrol: boolean;
+  high_patrol_role_id: number | null;
   user_phone: string;
-  guardian_first_name: string;
-  guardian_last_name: string;
-  guardian_relationship: string;
-  guardian_cin: string;
-  father_phone: string;
-  mother_phone: string;
-  home_phone: string;
   additional_info: string;
-  pdf_url: string;
-  qr_code_url: string;
-  documents_generated_at: string;
   payment_completed: boolean;
   documents_completed: boolean;
   created_at: string;
@@ -49,9 +40,10 @@ export default function MyProfile() {
   const [profile, setProfile] = useState<MemberProfile | null>(null);
   const [patrol, setPatrol] = useState<PatrolInfo | null>(null);
   const [role, setRole] = useState<RoleInfo | null>(null);
+  const [highPatrolRole, setHighPatrolRole] = useState<RoleInfo | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [activeTab, setActiveTab] = useState<"personal" | "guardian" | "documents">("personal");
+  const [activeTab, setActiveTab] = useState<"personal" | "documents">("personal");
 
   useEffect(() => {
     let cancelled = false;
@@ -80,6 +72,8 @@ export default function MyProfile() {
         const roleName: string | null = data.role_name ?? null;
         if (patrolName) setPatrol({ id: data.patrol_id, name: patrolName } as PatrolInfo);
         if (roleName) setRole({ id: data.role_id, name: roleName } as RoleInfo);
+        const highPatrolRoleName: string | null = data.high_patrol_role_name ?? null;
+        if (highPatrolRoleName) setHighPatrolRole({ id: data.high_patrol_role_id, name: highPatrolRoleName } as RoleInfo);
 
         if (cancelled) return;
         setProfile(data as MemberProfile);
@@ -136,7 +130,6 @@ export default function MyProfile() {
       <div className="flex gap-2 mb-6 border-b border-gray-200">
         {[
           { id: "personal", label: "المعلومات الشخصية" },
-          { id: "guardian", label: "معلومات الولي" },
           { id: "documents", label: "المستندات" },
         ].map((tab) => (
           <button
@@ -199,6 +192,12 @@ export default function MyProfile() {
                   {profile.is_high_patrol ? "✓ نعم" : "✗ لا"}
                 </p>
               </div>
+              {profile.is_high_patrol && highPatrolRole && (
+                <div>
+                  <p className="text-xs text-gray-500 uppercase">الدور في الدورية العليا</p>
+                  <p className="text-lg font-semibold">{highPatrolRole.name}</p>
+                </div>
+              )}
             </div>
           </div>
 
@@ -233,120 +232,14 @@ export default function MyProfile() {
                   {profile.user_phone}
                 </p>
               </div>
-              {profile.home_phone && (
-                <div>
-                  <p className="text-xs text-gray-500 uppercase">الهاتف الثابت</p>
-                  <p className="text-lg font-semibold" dir="ltr">
-                    {profile.home_phone}
-                  </p>
-                </div>
-              )}
             </div>
           </div>
-        </div>
-      )}
-
-      {/* Guardian Info Tab */}
-      {activeTab === "guardian" && (
-        <div className="bg-white rounded-lg shadow-md p-6 border-r-4 border-purple-600">
-          <h3 className="text-lg font-bold text-gray-800 mb-6 pb-3 border-b-2 border-purple-200">
-            بيانات الولي
-          </h3>
-
-          {profile.guardian_first_name ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <div>
-                <p className="text-xs text-gray-500 uppercase">الاسم</p>
-                <p className="text-lg font-semibold">{profile.guardian_first_name}</p>
-              </div>
-              <div>
-                <p className="text-xs text-gray-500 uppercase">النسب</p>
-                <p className="text-lg font-semibold">{profile.guardian_last_name}</p>
-              </div>
-              <div>
-                <p className="text-xs text-gray-500 uppercase">الصفة</p>
-                <p className="text-lg font-semibold">{profile.guardian_relationship}</p>
-              </div>
-              {profile.guardian_cin && (
-                <div>
-                  <p className="text-xs text-gray-500 uppercase">رقم الهوية</p>
-                  <p className="text-lg font-semibold">{profile.guardian_cin}</p>
-                </div>
-              )}
-              {profile.father_phone && (
-                <div>
-                  <p className="text-xs text-gray-500 uppercase">هاتف الأب</p>
-                  <p className="text-lg font-semibold" dir="ltr">
-                    {profile.father_phone}
-                  </p>
-                </div>
-              )}
-              {profile.mother_phone && (
-                <div>
-                  <p className="text-xs text-gray-500 uppercase">هاتف الأم</p>
-                  <p className="text-lg font-semibold" dir="ltr">
-                    {profile.mother_phone}
-                  </p>
-                </div>
-              )}
-              {profile.home_phone && (
-                <div>
-                  <p className="text-xs text-gray-500 uppercase">الهاتف الثابت</p>
-                  <p className="text-lg font-semibold" dir="ltr">
-                    {profile.home_phone}
-                  </p>
-                </div>
-              )}
-              {profile.additional_info && (
-                <div className="md:col-span-2">
-                  <p className="text-xs text-gray-500 uppercase">معلومات إضافية</p>
-                  <p className="text-base text-gray-800 whitespace-pre-line">{profile.additional_info}</p>
-                </div>
-              )}
-            </div>
-          ) : (
-            <p className="text-gray-500">لم يتم تقديم معلومات الولي</p>
-          )}
         </div>
       )}
 
       {/* Documents Tab */}
       {activeTab === "documents" && (
         <div className="space-y-4">
-          {profile.pdf_url && profile.qr_code_url ? (
-            <>
-              <div className="bg-white rounded-lg shadow-md p-6 border-r-4 border-blue-600">
-                <h3 className="text-lg font-bold text-gray-800 mb-4">
-                  بطاقة العضو
-                </h3>
-                <div className="flex gap-4 flex-wrap items-center">
-                  <a
-                    href={profile.pdf_url}
-                    download
-                    className="inline-block bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded"
-                  >
-                    📥 تحميل PDF
-                  </a>
-                  {profile.qr_code_url && (
-                    <img
-                      src={profile.qr_code_url}
-                      alt="QR Code"
-                      className="w-32 h-32 border-2 border-gray-300 rounded"
-                    />
-                  )}
-                </div>
-                {profile.documents_generated_at && (
-                  <p className="text-xs text-gray-500 mt-3">
-                    تم الإنشاء: {new Date(profile.documents_generated_at).toLocaleString("ar-MA")}
-                  </p>
-                )}
-              </div>
-            </>
-          ) : (
-            <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4">
-              <p className="text-yellow-700">لم يتم إنشاء المستندات بعد</p>
-            </div>
-          )}
           <BadgeKeyFingerprint />
         </div>
       )}

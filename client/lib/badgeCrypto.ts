@@ -37,7 +37,7 @@
  * The decrypted plaintext (UTF-8) is itself JSON -- see
  * BadgeMemberPayload below. Deliberately kept to the minimum needed
  * for (a) presence/absence: id + name, and (b) emergencies: birth
- * date + guardian contacts + medical/additional info. NOT a copy of
+ * date + medical/additional info. NOT a copy of
  * the member's full file (no phone, patrol, role, gender...) -- that
  * belongs on the PDF, not the QR.
  */
@@ -49,10 +49,6 @@ export interface BadgeMemberPayload {
   f: string; // firstName
   l: string; // lastName
   b: string | null; // birthDate
-  gf: string | null; // guardianFirstName (tuteur/père/mère)
-  gl: string | null; // guardianLastName
-  gp: string | null; // guardianPhone (contact prioritaire, ex: père)
-  gp2: string | null; // guardianPhone2 (contact secondaire, ex: mère), si existant
   m: string | null; // medicalInfo -- antécédents médicaux / traitements ("informations supplémentaires")
 }
 
@@ -116,7 +112,7 @@ async function getKey(): Promise<CryptoKey> {
  * straight to a QR-code generator. Scanned by a stock camera app, it
  * shows only that meaningless token -- no HTML page, no personal
  * data -- which is what keeps the QR light enough to actually fit in
- * a scannable code even with medical/guardian info included.
+ * a scannable code even with medical info included.
  */
 export async function encryptBadgePayload(
   payload: BadgeMemberPayload,
